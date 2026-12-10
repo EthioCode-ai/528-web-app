@@ -238,7 +238,11 @@ export default function RegisterPage() {
         {loading ? "Creating account..." : "Create Account"}
       </button>
 
-      <p className="text-center text-[13px] text-gray-500 mt-5">
+      <p className="text-center text-[13px] font-semibold text-red-600 mt-3">
+        Try Free: No Credit Card Required
+      </p>
+
+      <p className="text-center text-[13px] text-gray-500 mt-3">
         Already have an account?{" "}
         <Link href="/login" className="text-[#1a56db] font-semibold hover:underline">
           Sign in
