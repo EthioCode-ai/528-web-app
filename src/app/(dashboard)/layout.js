@@ -7,6 +7,7 @@ import useAuthStore from "@/stores/authStore";
 import useThemeStore from "@/stores/themeStore";
 import PeriodicTableModal from "@/components/PeriodicTableModal";
 import TopBar from "@/components/TopBar";
+import { captureRedditClickId } from "@/lib/analytics";
 
 // Admissions Copilot — inserted after Study Plan in the visible list
 // only when the caller is tier ∈ {elite, vip}. Non-Elite users don't
@@ -55,6 +56,7 @@ export default function DashboardLayout({ children }) {
   const [tableOpen, setTableOpen] = useState(false);
 
   useEffect(() => {
+    captureRedditClickId();
     if (!isAuthenticated()) {
       router.push("/login");
     } else {
