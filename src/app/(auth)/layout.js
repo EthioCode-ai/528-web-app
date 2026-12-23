@@ -1,4 +1,5 @@
 import PitchMarquee from "@/components/PitchMarquee";
+import AttributionCapture from "@/components/AttributionCapture";
 
 export default function AuthLayout({ children }) {
   // Lighter-on-the-left dark overlay lets student faces show through the
@@ -6,7 +7,9 @@ export default function AuthLayout({ children }) {
   // itself is frosted glass (gradient + backdrop-blur) so the top ~40% of
   // the card shows the photo through, the bottom stays solid for the form.
   return (
-    <div
+    <>
+      <AttributionCapture />
+      <div
       className="relative min-h-screen flex items-center justify-center font-[Inter]"
       style={{
         paddingTop: 140,
@@ -76,6 +79,7 @@ export default function AuthLayout({ children }) {
         </p>
         {children}
       </div>
-    </div>
+      </div>
+    </>
   );
 }

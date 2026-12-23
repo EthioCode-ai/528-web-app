@@ -40,6 +40,50 @@
 
 const GA4_MEASUREMENT_ID = "G-YCEJQLJ7K5";
 
+const REDDIT_CLICK_STORAGE_KEY = "528_reddit_click_attribution";
+const REDDIT_CLICK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+// Reddit appends rdt_cid to an ad landing URL. Keep only that opaque click ID
+// long enough to carry it from signup to checkout; never collect Reddit user data.
+export function captureRedditClickId() {
+  if (typeof window === "undefined") return null;
+  try {
+    const incoming = new URLSearchParams(window.location.search).get("rdt_cid");
+    const clickId = typeof incoming === "string" ? incoming.trim() : "";
+    if (!clickId || clickId.length > 512) return null;
+    window.localStorage.setItem(
+      REDDIT_CLICK_STORAGE_KEY,
+      JSON.stringify({ clickId, capturedAt: Date.now() })
+    );
+    return clickId;
+  } catch {
+    return null;
+  }
+}
+
+export function getRedditClickId() {
+  if (typeof window === "undefined") return null;
+  captureRedditClickId();
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(REDDIT_CLICK_STORAGE_KEY) || "null");
+    if (
+      !saved ||
+      typeof saved.clickId !== "string" ||
+      !saved.clickId.trim() ||
+      saved.clickId.length > 512 ||
+      !Number.isFinite(saved.capturedAt) ||
+      Date.now() - saved.capturedAt > REDDIT_CLICK_TTL_MS
+    ) {
+      window.localStorage.removeItem(REDDIT_CLICK_STORAGE_KEY);
+      return null;
+    }
+    return saved.clickId;
+  } catch {
+    return null;
+  }
+}
+
+
 // Explicit allowlist — events NOT in this set stay PostHog-only.
 // Revenue/subscription events are deliberately excluded until the
 // revenue tracking pass ships.

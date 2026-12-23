@@ -6,7 +6,7 @@ import { apiFetch } from "@/lib/api";
 import useAuthStore from "@/stores/authStore";
 import useDiagnosticStore from "@/stores/diagnosticStore";
 import useThemeStore from "@/stores/themeStore";
-import { track, trackGoogleAdsPurchase } from "@/lib/analytics";
+import { track, trackGoogleAdsPurchase, getRedditClickId } from "@/lib/analytics";
 
 // ============================================================
 // Subscription helpers (module-level — pure functions)
@@ -243,7 +243,10 @@ export default function SettingsPage() {
     try {
       const result = await apiFetch("/stripe/create-checkout-session", {
         method: "POST",
-        body: JSON.stringify({ priceId }),
+        body: JSON.stringify({
+          priceId,
+          attribution: { redditClickId: getRedditClickId() },
+        }),
       });
       if (!result?.url) throw new Error("No checkout URL returned");
       const selectedPrice = prices?.find((price) => price.id === priceId);
