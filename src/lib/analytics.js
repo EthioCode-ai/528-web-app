@@ -40,49 +40,75 @@
 
 const GA4_MEASUREMENT_ID = "G-YCEJQLJ7K5";
 
-const REDDIT_CLICK_STORAGE_KEY = "528_reddit_click_attribution";
-const REDDIT_CLICK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const CLICK_ATTRIBUTION_STORAGE = {
+  redditClickId: { key: "528_reddit_click_attribution", query: "rdt_cid", maxLength: 512 },
+  tiktokClickId: { key: "528_tiktok_click_attribution", query: "ttclid", maxLength: 1000 },
+  chatgptOppref: { key: "528_chatgpt_oppref_attribution", query: "oppref", maxLength: 512 },
+};
+const CLICK_ATTRIBUTION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-// Reddit appends rdt_cid to an ad landing URL. Keep only that opaque click ID
-// long enough to carry it from signup to checkout; never collect Reddit user data.
-export function captureRedditClickId() {
-  if (typeof window === "undefined") return null;
+// Persist only opaque ad attribution IDs from the landing URL; never collect ad-platform user data.
+export function captureAdAttribution() {
+  if (typeof window === "undefined") return {};
+  const captured = {};
   try {
-    const incoming = new URLSearchParams(window.location.search).get("rdt_cid");
-    const clickId = typeof incoming === "string" ? incoming.trim() : "";
-    if (!clickId || clickId.length > 512) return null;
-    window.localStorage.setItem(
-      REDDIT_CLICK_STORAGE_KEY,
-      JSON.stringify({ clickId, capturedAt: Date.now() })
-    );
-    return clickId;
-  } catch {
-    return null;
+    const params = new URLSearchParams(window.location.search);
+    for (const [field, config] of Object.entries(CLICK_ATTRIBUTION_STORAGE)) {
+      const value = params.get(config.query)?.trim();
+      if (!value || value.length > config.maxLength || /[\u0000-\u001f\u007f]/.test(value)) continue;
+      window.localStorage.setItem(config.key, JSON.stringify({ value, capturedAt: Date.now() }));
+      captured[field] = value;
+    }
+  } catch {}
+  return captured;
+}
+
+export function getAdAttribution() {
+  if (typeof window === "undefined") return {};
+  captureAdAttribution();
+  const attribution = {};
+  for (const [field, config] of Object.entries(CLICK_ATTRIBUTION_STORAGE)) {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(config.key) || "null");
+      if (!saved || typeof saved.value !== "string" || !saved.value.trim() || saved.value.length > config.maxLength || !Number.isFinite(saved.capturedAt) || Date.now() - saved.capturedAt > CLICK_ATTRIBUTION_TTL_MS) {
+        window.localStorage.removeItem(config.key);
+        continue;
+      }
+      attribution[field] = saved.value;
+    } catch {}
   }
+  return attribution;
+}
+
+// Compatibility helpers retained for callers that only need Reddit attribution.
+export function captureRedditClickId() {
+  return captureAdAttribution().redditClickId || null;
 }
 
 export function getRedditClickId() {
-  if (typeof window === "undefined") return null;
-  captureRedditClickId();
-  try {
-    const saved = JSON.parse(window.localStorage.getItem(REDDIT_CLICK_STORAGE_KEY) || "null");
-    if (
-      !saved ||
-      typeof saved.clickId !== "string" ||
-      !saved.clickId.trim() ||
-      saved.clickId.length > 512 ||
-      !Number.isFinite(saved.capturedAt) ||
-      Date.now() - saved.capturedAt > REDDIT_CLICK_TTL_MS
-    ) {
-      window.localStorage.removeItem(REDDIT_CLICK_STORAGE_KEY);
-      return null;
-    }
-    return saved.clickId;
-  } catch {
-    return null;
-  }
+  return getAdAttribution().redditClickId || null;
 }
 
+export function getGA4ClientId() {
+  const gtag = getGtag();
+  if (!gtag || typeof window === "undefined") return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let settled = false;
+    let timeoutId;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      if (timeoutId) window.clearTimeout(timeoutId);
+      resolve(typeof value === "string" && value.length <= 255 && /^[A-Za-z0-9._-]+$/.test(value) ? value : null);
+    };
+    timeoutId = window.setTimeout(() => finish(null), 1200);
+    try {
+      gtag("get", GA4_MEASUREMENT_ID, "client_id", finish);
+    } catch {
+      finish(null);
+    }
+  });
+}
 
 // Explicit allowlist — events NOT in this set stay PostHog-only.
 // Revenue/subscription events are deliberately excluded until the
