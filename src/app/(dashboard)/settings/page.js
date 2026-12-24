@@ -24,13 +24,13 @@ const PLAN_TIERS = [
   {
     tier: "scholar",
     label: "Scholar",
-    description: "AI-adaptive diagnostics, flashcards, and study plan",
+    description: "AI-adaptive diagnostics, flashcards, and tutor sessions",
     accent: { ring: "ring-blue-200", bg: "bg-blue-50", text: "text-blue-700", btn: "bg-[#1a56db] hover:bg-[#1648b8]" },
   },
   {
     tier: "elite",
     label: "Elite",
-    description: "Everything in Scholar + Power Study Group + Tutor sessions",
+    description: "Everything in Scholar + Power Study Group, study plan, and photo scan",
     accent: { ring: "ring-amber-200", bg: "bg-amber-50", text: "text-amber-700", btn: "bg-amber-500 hover:bg-amber-600" },
   },
 ];

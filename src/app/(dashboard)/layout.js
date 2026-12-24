@@ -207,7 +207,7 @@ export default function DashboardLayout({ children }) {
             </div>
             <p className="text-[13px] font-bold text-slate-800 mb-1">Unlock Elite</p>
             <p className="text-[11px] text-slate-500 leading-snug mb-3">
-              Get full access to AI tutors, premium analytics, and unlimited practice.
+              Power Study Group, study plans, and photo scan for any question.
             </p>
             <Link
               href="/settings"
