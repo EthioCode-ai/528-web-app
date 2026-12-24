@@ -38,7 +38,50 @@
 //   - reset() clears both PostHog identity AND GA4 user_id + user_tier
 //     on logout.
 
+import { captureAttribution, getAttribution } from "./attribution";
+
 const GA4_MEASUREMENT_ID = "G-YCEJQLJ7K5";
+
+// Click-ID capture/storage lives in ./attribution (shared first-party cookie on .neuromart.ai, consent- and GPC-aware).
+// These names are kept for existing callers.
+export function captureAdAttribution() {
+  return captureAttribution();
+}
+
+export function getAdAttribution() {
+  captureAttribution();
+  return getAttribution();
+}
+
+// Compatibility helpers retained for callers that only need Reddit attribution.
+export function captureRedditClickId() {
+  return captureAdAttribution().redditClickId || null;
+}
+
+export function getRedditClickId() {
+  return getAdAttribution().redditClickId || null;
+}
+
+export function getGA4ClientId() {
+  const gtag = getGtag();
+  if (!gtag || typeof window === "undefined") return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let settled = false;
+    let timeoutId;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      if (timeoutId) window.clearTimeout(timeoutId);
+      resolve(typeof value === "string" && value.length <= 255 && /^[A-Za-z0-9._-]+$/.test(value) ? value : null);
+    };
+    timeoutId = window.setTimeout(() => finish(null), 1200);
+    try {
+      gtag("get", GA4_MEASUREMENT_ID, "client_id", finish);
+    } catch {
+      finish(null);
+    }
+  });
+}
 
 // Explicit allowlist — events NOT in this set stay PostHog-only.
 // Revenue/subscription events are deliberately excluded until the
@@ -49,6 +92,7 @@ const GA4_ALLOWED_EVENTS = new Set([
   "mcat_528_login_completed",
   "mcat_528_subscription_started",
   "mcat_528_subscription_completed",
+  "mcat_528_paid_subscription_completed",
   "diagnostic_started",
   "diagnostic_completed",
   "study_plan_created",
@@ -98,6 +142,11 @@ const CONVERSION_EVENT_PROPERTIES = {
     product: new Set(["528_ai"]),
   },
   mcat_528_subscription_completed: {
+    billing_interval: new Set(["monthly", "six_month", "annual"]),
+    plan: new Set(["scholar", "elite"]),
+    product: new Set(["528_ai"]),
+  },
+  mcat_528_paid_subscription_completed: {
     billing_interval: new Set(["monthly", "six_month", "annual"]),
     plan: new Set(["scholar", "elite"]),
     product: new Set(["528_ai"]),
@@ -247,6 +296,38 @@ export function track(event, properties) {
     } catch {}
   }
   return accepted;
+}
+
+const GOOGLE_ADS_PURCHASE_SEND_TO = "AW-18172788332/tr3dCInlz9IdEOz8utlD";
+const OPAQUE_ORDER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+// Send the actual first paid charge to Google Ads only. Do not route revenue
+// or the opaque order ID through GA4/PostHog.
+export function trackGoogleAdsPurchase({ value, currency, orderId } = {}) {
+  const gtag = getGtag();
+  const currencyCode = typeof currency === "string" ? currency.trim().toUpperCase() : "";
+  if (
+    !gtag ||
+    !Number.isFinite(value) ||
+    value <= 0 ||
+    !/^[A-Z]{3}$/.test(currencyCode) ||
+    typeof orderId !== "string" ||
+    !OPAQUE_ORDER_ID_PATTERN.test(orderId)
+  ) {
+    return false;
+  }
+
+  try {
+    gtag("event", "conversion", {
+      send_to: GOOGLE_ADS_PURCHASE_SEND_TO,
+      value,
+      currency: currencyCode,
+      transaction_id: orderId,
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function identify(distinctId, properties) {

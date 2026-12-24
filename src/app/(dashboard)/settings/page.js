@@ -6,7 +6,7 @@ import { apiFetch } from "@/lib/api";
 import useAuthStore from "@/stores/authStore";
 import useDiagnosticStore from "@/stores/diagnosticStore";
 import useThemeStore from "@/stores/themeStore";
-import { track } from "@/lib/analytics";
+import { track, trackGoogleAdsPurchase, getGA4ClientId } from "@/lib/analytics";
 import { getAttribution } from "@/lib/attribution";
 
 // ============================================================
@@ -177,10 +177,33 @@ export default function SettingsPage() {
         if (outcome.should_track && !localStorage.getItem(dedupeKey)) {
           const categories = subscriptionCategories(outcome.plan, outcome.tier);
           if (categories) {
-            const accepted = track(
-              "mcat_528_subscription_completed",
-              categories
-            );
+            const analyticsKey = "__mcat_528_subscription_reported_" + sessionId;
+            const paidConversionKey = "__mcat_528_paid_conversion_" + sessionId;
+            let accepted = true;
+
+            if (!localStorage.getItem(analyticsKey)) {
+              accepted = track("mcat_528_subscription_completed", categories);
+              if (accepted) localStorage.setItem(analyticsKey, "1");
+            }
+
+            if (outcome.paid_purchase) {
+              let paidAccepted = Boolean(localStorage.getItem(paidConversionKey));
+              if (!paidAccepted) {
+                const paidAnalyticsAccepted = track(
+                  "mcat_528_paid_subscription_completed",
+                  categories
+                );
+                const googleAdsAccepted = trackGoogleAdsPurchase({
+                  value: outcome.paid_purchase.value,
+                  currency: outcome.paid_purchase.currency,
+                  orderId: outcome.paid_purchase.order_id,
+                });
+                paidAccepted = paidAnalyticsAccepted && googleAdsAccepted;
+                if (paidAccepted) localStorage.setItem(paidConversionKey, "1");
+              }
+              accepted = accepted && paidAccepted;
+            }
+
             if (accepted) {
               const ack = await apiFetch(
                 "/stripe/checkout-session-outcome-ack",
@@ -219,9 +242,12 @@ export default function SettingsPage() {
     setSubscribingPriceId(priceId);
     setStripeError(null);
     try {
+      // Click IDs from the shared cookie/localStorage module; GA4 client ID from gtag (falls back to the _ga cookie).
+      const ga4ClientId = await getGA4ClientId();
+      const attribution = { ...getAttribution(), ...(ga4ClientId ? { ga4ClientId } : {}) };
       const result = await apiFetch("/stripe/create-checkout-session", {
         method: "POST",
-        body: JSON.stringify({ priceId, attribution: getAttribution() }),
+        body: JSON.stringify({ priceId, attribution }),
       });
       if (!result?.url) throw new Error("No checkout URL returned");
       const selectedPrice = prices?.find((price) => price.id === priceId);
