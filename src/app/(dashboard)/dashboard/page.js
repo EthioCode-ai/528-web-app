@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import useAuthStore from "@/stores/authStore";
 import { apiFetch } from "@/lib/api";
+import ScoreTrend from "@/components/ScoreTrend";
 
 const SECTION_COLORS = {
   "Chem/Phys": "text-blue-600",
@@ -138,6 +139,9 @@ export default function DashboardPage() {
           })}
         </div>
       )}
+
+      {/* ── Projected score trend ── */}
+      <ScoreTrend tier={tier} />
 
       {/* ── Two-column layout: Primary actions left, Secondary right ── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-6">

@@ -2,6 +2,14 @@ import { create } from "zustand";
 import { apiFetch } from "@/lib/api";
 import { track } from "@/lib/analytics";
 
+// The backend returns 403 { error: 'usage_limit', limit, used, message }
+// from middleware/subscription.js checkUsageLimit and from /diagnostic/start
+// when the free weekly question pool is spent. Previously every one of
+// these fell into a bare `set({ loading: false })` and the UI simply
+// stopped with no explanation.
+const isUsageLimit = (err) =>
+  err?.status === 403 && err?.body?.error === "usage_limit";
+
 const useDiagnosticStore = create((set, get) => ({
   attemptId: null,
   question: null,
@@ -18,11 +26,16 @@ const useDiagnosticStore = create((set, get) => ({
   stats: {},
   gapAnalysis: null,
   trialExpired: false,
+  // Set when the free weekly question pool is exhausted. Shape:
+  // { limit, used, message, hadProgress } — hadProgress true means the
+  // cap landed mid-attempt and the answered questions were banked via
+  // completeDiagnostic(), so `results` is populated alongside it.
+  capReached: null,
   _topicId: null,
   _sectionId: null,
 
   startDiagnostic: async (totalQuestions = 20) => {
-    set({ loading: true, results: null, stats: {}, questionNumber: 0, sectionFilter: null, topicFilter: null, topicLabel: null, trialExpired: false });
+    set({ loading: true, results: null, stats: {}, questionNumber: 0, sectionFilter: null, topicFilter: null, topicLabel: null, trialExpired: false, capReached: null });
     try {
       const data = await apiFetch("/diagnostic/start", {
         method: "POST",
@@ -37,7 +50,9 @@ const useDiagnosticStore = create((set, get) => ({
       await get().fetchNextQuestion();
       return true;
     } catch (err) {
-      if (err.message?.includes("trial_expired")) {
+      if (isUsageLimit(err)) {
+        set({ loading: false, capReached: { ...err.body, hadProgress: false } });
+      } else if (err.message?.includes("trial_expired")) {
         set({ loading: false, trialExpired: true });
       } else {
         set({ loading: false });
@@ -47,7 +62,7 @@ const useDiagnosticStore = create((set, get) => ({
   },
 
   startSectionDrill: async (sectionCode, topicId = null, topicLabel = null) => {
-    set({ loading: true, results: null, stats: {}, questionNumber: 0, sectionFilter: sectionCode, topicFilter: topicId, topicLabel, trialExpired: false });
+    set({ loading: true, results: null, stats: {}, questionNumber: 0, sectionFilter: sectionCode, topicFilter: topicId, topicLabel, trialExpired: false, capReached: null });
     try {
       const data = await apiFetch("/diagnostic/start", {
         method: "POST",
@@ -58,10 +73,13 @@ const useDiagnosticStore = create((set, get) => ({
       await get().fetchNextQuestion();
       return true;
     } catch (err) {
-      if (err.message?.includes("trial_expired")) {
-        set({ loading: false, sectionFilter: null, topicFilter: null, topicLabel: null, trialExpired: true });
+      const cleared = { loading: false, sectionFilter: null, topicFilter: null, topicLabel: null };
+      if (isUsageLimit(err)) {
+        set({ ...cleared, capReached: { ...err.body, hadProgress: false } });
+      } else if (err.message?.includes("trial_expired")) {
+        set({ ...cleared, trialExpired: true });
       } else {
-        set({ loading: false, sectionFilter: null, topicFilter: null, topicLabel: null });
+        set(cleared);
       }
       return false;
     }
@@ -94,6 +112,14 @@ const useDiagnosticStore = create((set, get) => ({
     } catch (err) {
       if (err.message?.includes("completed")) {
         await get().completeDiagnostic();
+      } else if (isUsageLimit(err)) {
+        // Cap landed mid-attempt. Bank the questions already answered so
+        // the work counts toward the readiness estimate and the user gets
+        // a result screen instead of a dead end. completeDiagnostic swallows
+        // its own errors, so capReached is set either way.
+        const answered = get().questionNumber > 0;
+        if (answered) await get().completeDiagnostic();
+        set({ loading: false, capReached: { ...err.body, hadProgress: answered } });
       } else {
         set({ loading: false });
       }
@@ -208,6 +234,7 @@ const useDiagnosticStore = create((set, get) => ({
       sectionFilter: null,
       stats: {},
       trialExpired: false,
+      capReached: null,
     }),
 }));
 

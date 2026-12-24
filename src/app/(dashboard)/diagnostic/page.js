@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import useDiagnosticStore from "@/stores/diagnosticStore";
+import WeeklyCapNotice from "@/components/WeeklyCapNotice";
 import useTutorStore from "@/stores/tutorStore";
 import useAuthStore from "@/stores/authStore";
 import { track } from "@/lib/analytics";
@@ -39,7 +40,7 @@ export default function DiagnosticPage() {
 
   const {
     question, questionNumber, totalQuestions, selected, submitted, isCorrect,
-    loading, sectionFilter, topicLabel, stats, results, startDiagnostic, startSectionDrill,
+    loading, sectionFilter, topicLabel, stats, results, capReached, startDiagnostic, startSectionDrill,
     selectAnswer, submitAnswer, fetchNextQuestion, completeDiagnostic, reset,
   } = useDiagnosticStore();
 
@@ -152,6 +153,14 @@ export default function DiagnosticPage() {
     );
   }
 
+  // ── Weekly cap, nothing answered this session ──
+  // Must precede the results branch: with no banked answers there is no
+  // result to show, and the old code fell through to `if (!question)
+  // return null` — a blank page, which is what made this look broken.
+  if (capReached && !results) {
+    return <WeeklyCapNotice cap={capReached} variant="full" />;
+  }
+
   // ── Results state ──
   if (results) {
     const correct = results.correct || 0;
@@ -167,6 +176,9 @@ export default function DiagnosticPage() {
         <h1 className="text-2xl font-bold text-slate-900 tracking-tight mb-6 text-center">
           Diagnostic Complete
         </h1>
+        {/* Cap landed mid-attempt — answers were banked, so the result
+            renders and the notice explains why it stopped early. */}
+        {capReached && <WeeklyCapNotice cap={capReached} variant="banner" />}
         <div className={`rounded-xl p-8 mb-6 text-center ${scoreBg}`}>
           <p className={`text-5xl font-extrabold tracking-tight ${scoreColor}`}>
             {correct} / {total}
