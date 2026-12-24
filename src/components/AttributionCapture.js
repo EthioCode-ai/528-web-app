@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
-import { captureRedditClickId } from "@/lib/analytics";
+import { captureAttribution } from "@/lib/attribution";
 
+// Mounted once in the root layout: records ad click IDs from the landing URL on every page load.
 export default function AttributionCapture() {
   useEffect(() => {
-    captureRedditClickId();
+    captureAttribution();
   }, []);
   return null;
 }

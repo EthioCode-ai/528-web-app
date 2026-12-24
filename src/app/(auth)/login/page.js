@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import useAuthStore from "@/stores/authStore";
 import { identify, track } from "@/lib/analytics";
+import { syncAttributionToUser } from "@/lib/attribution";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -27,6 +28,7 @@ export default function LoginPage() {
       });
 
       setAuth(data.token, data.user);
+      syncAttributionToUser(apiFetch); // save ad click IDs against this account (no-op without any)
       identify(data.user?.id);
       track("mcat_528_login_completed", {
         auth_method: "email",

@@ -38,46 +38,19 @@
 //   - reset() clears both PostHog identity AND GA4 user_id + user_tier
 //     on logout.
 
+import { captureAttribution, getAttribution } from "./attribution";
+
 const GA4_MEASUREMENT_ID = "G-YCEJQLJ7K5";
 
-const CLICK_ATTRIBUTION_STORAGE = {
-  redditClickId: { key: "528_reddit_click_attribution", query: "rdt_cid", maxLength: 512 },
-  tiktokClickId: { key: "528_tiktok_click_attribution", query: "ttclid", maxLength: 1000 },
-  chatgptOppref: { key: "528_chatgpt_oppref_attribution", query: "oppref", maxLength: 512 },
-};
-const CLICK_ATTRIBUTION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-
-// Persist only opaque ad attribution IDs from the landing URL; never collect ad-platform user data.
+// Click-ID capture/storage lives in ./attribution (shared first-party cookie on .neuromart.ai, consent- and GPC-aware).
+// These names are kept for existing callers.
 export function captureAdAttribution() {
-  if (typeof window === "undefined") return {};
-  const captured = {};
-  try {
-    const params = new URLSearchParams(window.location.search);
-    for (const [field, config] of Object.entries(CLICK_ATTRIBUTION_STORAGE)) {
-      const value = params.get(config.query)?.trim();
-      if (!value || value.length > config.maxLength || /[\u0000-\u001f\u007f]/.test(value)) continue;
-      window.localStorage.setItem(config.key, JSON.stringify({ value, capturedAt: Date.now() }));
-      captured[field] = value;
-    }
-  } catch {}
-  return captured;
+  return captureAttribution();
 }
 
 export function getAdAttribution() {
-  if (typeof window === "undefined") return {};
-  captureAdAttribution();
-  const attribution = {};
-  for (const [field, config] of Object.entries(CLICK_ATTRIBUTION_STORAGE)) {
-    try {
-      const saved = JSON.parse(window.localStorage.getItem(config.key) || "null");
-      if (!saved || typeof saved.value !== "string" || !saved.value.trim() || saved.value.length > config.maxLength || !Number.isFinite(saved.capturedAt) || Date.now() - saved.capturedAt > CLICK_ATTRIBUTION_TTL_MS) {
-        window.localStorage.removeItem(config.key);
-        continue;
-      }
-      attribution[field] = saved.value;
-    } catch {}
-  }
-  return attribution;
+  captureAttribution();
+  return getAttribution();
 }
 
 // Compatibility helpers retained for callers that only need Reddit attribution.

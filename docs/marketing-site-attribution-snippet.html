@@ -1,0 +1,55 @@
+<!--
+  Ad click capture for the neuromart.ai marketing page(s) (e.g. /solutions/528-mcat-study-engine).
+  The marketing site is not in this repository, so this snippet is delivered here for whoever
+  edits that site. Paste it once, site-wide, before </body>.
+
+  What it does
+   1. Reads ad click IDs from the landing URL (Reddit rdt_cid, TikTok ttclid, ChatGPT oppref,
+      Google gclid/wbraid/gbraid).
+   2. Stores them in the SAME first-party cookie the web app reads (__528_attr, Domain=.neuromart.ai),
+      so they are available on 528web.neuromart.ai after the visitor clicks "Launch Web App".
+   3. Adds the IDs to links that point to 528web.neuromart.ai as a fallback for browsers that
+      block cookies.
+  It stores no personal data. Keep its parameter list and cookie format in sync with
+  src/lib/attribution.js.
+-->
+<script>
+(function () {
+  var COOKIE = "__528_attr", MAX_AGE = 60 * 60 * 24 * 30, OK = /^[A-Za-z0-9._~+\/=:-]{1,512}$/;
+  var MAP = { rdt_cid: "redditClickId", ttclid: "tiktokClickId", oppref: "chatgptOppref", gclid: "gclid", wbraid: "wbraid", gbraid: "gbraid" };
+  function read() {
+    try {
+      var m = document.cookie.split("; ").filter(function (c) { return c.indexOf(COOKIE + "=") === 0; })[0];
+      return m ? JSON.parse(decodeURIComponent(m.slice(COOKIE.length + 1))) : {};
+    } catch (e) { return {}; }
+  }
+  // Consent: stop if Global Privacy Control is on, or if this site requires consent (set
+  // window.__528_REQUIRE_CONSENT = true before this script for EU/UK traffic) and it has not been granted.
+  var allowed = navigator.globalPrivacyControl !== true &&
+    !(window.__528_REQUIRE_CONSENT === true && localStorage.getItem("__528_consent") !== "granted");
+  if (!allowed) return;
+  var params = new URLSearchParams(location.search), stored = read(), fresh = {}, changed = false;
+  Object.keys(MAP).forEach(function (p) {
+    var v = params.get(p);
+    if (v && OK.test(v)) { fresh[MAP[p]] = v; changed = true; }
+  });
+  var merged = Object.assign({}, stored, fresh);
+  if (changed) {
+    document.cookie = COOKIE + "=" + encodeURIComponent(JSON.stringify(merged)) + "; Path=/; Max-Age=" + MAX_AGE +
+      "; SameSite=Lax; Secure; Domain=.neuromart.ai";
+  }
+  // Fallback: carry the IDs on links into the web app. Done at click time (capture phase) so it also works
+  // for single-page-app sites whose links are rendered after this script runs, plus once now for static pages.
+  var rev = {}; Object.keys(MAP).forEach(function (p) { rev[MAP[p]] = p; });
+  function decorate(a) {
+    try {
+      if (!a || !a.href || a.href.indexOf("528web.neuromart.ai") === -1) return;
+      var u = new URL(a.href), now = Object.assign({}, read(), merged);
+      Object.keys(now).forEach(function (field) { if (rev[field] && OK.test(now[field])) u.searchParams.set(rev[field], now[field]); });
+      a.href = u.toString();
+    } catch (e) {}
+  }
+  document.addEventListener("click", function (ev) { var a = ev.target && ev.target.closest ? ev.target.closest("a") : null; decorate(a); }, true);
+  document.querySelectorAll('a[href*="528web.neuromart.ai"]').forEach(decorate);
+})();
+</script>

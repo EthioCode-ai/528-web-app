@@ -6,7 +6,8 @@ import { apiFetch } from "@/lib/api";
 import useAuthStore from "@/stores/authStore";
 import useDiagnosticStore from "@/stores/diagnosticStore";
 import useThemeStore from "@/stores/themeStore";
-import { track, trackGoogleAdsPurchase, getAdAttribution, getGA4ClientId } from "@/lib/analytics";
+import { track, trackGoogleAdsPurchase, getGA4ClientId } from "@/lib/analytics";
+import { getAttribution } from "@/lib/attribution";
 
 // ============================================================
 // Subscription helpers (module-level — pure functions)
@@ -241,7 +242,9 @@ export default function SettingsPage() {
     setSubscribingPriceId(priceId);
     setStripeError(null);
     try {
-      const attribution = { ...getAdAttribution(), ga4ClientId: await getGA4ClientId() };
+      // Click IDs from the shared cookie/localStorage module; GA4 client ID from gtag (falls back to the _ga cookie).
+      const ga4ClientId = await getGA4ClientId();
+      const attribution = { ...getAttribution(), ...(ga4ClientId ? { ga4ClientId } : {}) };
       const result = await apiFetch("/stripe/create-checkout-session", {
         method: "POST",
         body: JSON.stringify({ priceId, attribution }),
