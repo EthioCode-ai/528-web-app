@@ -15,7 +15,7 @@
 -->
 <script>
 (function () {
-  var COOKIE = "__528_attr", MAX_AGE = 60 * 60 * 24 * 90, OK = /^[A-Za-z0-9._~+\/=:-]{1,512}$/;
+  var COOKIE = "__528_attr", MAX_AGE = 60 * 60 * 24 * 30, OK = /^[A-Za-z0-9._~+\/=:-]{1,512}$/;
   var MAP = { rdt_cid: "redditClickId", ttclid: "tiktokClickId", oppref: "chatgptOppref", gclid: "gclid", wbraid: "wbraid", gbraid: "gbraid" };
   function read() {
     try {
@@ -23,6 +23,11 @@
       return m ? JSON.parse(decodeURIComponent(m.slice(COOKIE.length + 1))) : {};
     } catch (e) { return {}; }
   }
+  // Consent: stop if Global Privacy Control is on, or if this site requires consent (set
+  // window.__528_REQUIRE_CONSENT = true before this script for EU/UK traffic) and it has not been granted.
+  var allowed = navigator.globalPrivacyControl !== true &&
+    !(window.__528_REQUIRE_CONSENT === true && localStorage.getItem("__528_consent") !== "granted");
+  if (!allowed) return;
   var params = new URLSearchParams(location.search), stored = read(), fresh = {}, changed = false;
   Object.keys(MAP).forEach(function (p) {
     var v = params.get(p);

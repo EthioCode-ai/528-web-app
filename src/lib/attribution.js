@@ -9,7 +9,8 @@
 // Stored: opaque click IDs and the GA4 client ID only. No email, name, IP or user agent.
 
 const COOKIE_NAME = "__528_attr";
-const MAX_AGE_SECONDS = 60 * 60 * 24 * 90;
+// Retention: 30 days (ad click attribution windows are at most this long; see docs/attribution-consent-retention.md)
+const MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 const VALUE_PATTERN = /^[A-Za-z0-9._~+/=:-]{1,512}$/;
 
 // URL parameter -> stored field (and the field name the backend expects)
@@ -21,6 +22,36 @@ const PARAM_MAP = {
   wbraid: "wbraid", // Google Ads (iOS web-to-app)
   gbraid: "gbraid", // Google Ads (iOS app)
 };
+
+// Consent. Click IDs are advertising identifiers. They are NOT stored when:
+//  - the browser sends Global Privacy Control (legally binding opt-out in several US states), or
+//  - the site is configured to require consent (window.__528_REQUIRE_CONSENT = true, e.g. for EU/UK
+//    traffic) and the visitor has not granted it (cookie/localStorage __528_consent = "granted").
+// Default for the current US-only audience: allowed unless GPC is on.
+export function attributionAllowed() {
+  if (typeof window === "undefined") return false;
+  if (navigator.globalPrivacyControl === true) return false;
+  if (window.__528_REQUIRE_CONSENT === true) {
+    try {
+      return localStorage.getItem("__528_consent") === "granted";
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Called by a consent banner when the visitor withdraws consent: removes every stored click ID.
+export function clearAttribution() {
+  if (typeof window === "undefined") return;
+  try {
+    document.cookie = `${COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax${cookieDomain()}`;
+    localStorage.removeItem(COOKIE_NAME);
+    sessionStorage.removeItem("__528_attr_synced");
+  } catch {
+    /* nothing to clear */
+  }
+}
 
 function cookieDomain() {
   if (typeof window === "undefined") return "";
@@ -74,6 +105,10 @@ function persist(values) {
 // Read click IDs from the current URL; newest value per field wins, others are kept.
 export function captureAttribution() {
   if (typeof window === "undefined") return {};
+  if (!attributionAllowed()) {
+    clearAttribution();
+    return {};
+  }
   const params = new URLSearchParams(window.location.search);
   const fresh = {};
   for (const [param, field] of Object.entries(PARAM_MAP)) {
@@ -95,6 +130,7 @@ export function getGa4ClientId() {
 
 // Everything the backend needs, in its request shape.
 export function getAttribution() {
+  if (!attributionAllowed()) return {};
   const stored = sanitize(readStored());
   const ga4ClientId = getGa4ClientId();
   return { ...stored, ...(ga4ClientId ? { ga4ClientId } : {}) };

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { captureAttribution, getAttribution, getGa4ClientId, syncAttributionToUser } from "../attribution";
+import { captureAttribution, getAttribution, getGa4ClientId, syncAttributionToUser, clearAttribution } from "../attribution";
 
 function setUrl(search) {
   window.history.replaceState({}, "", search.startsWith("/") ? search : "/" + search);
@@ -73,6 +73,31 @@ describe("ad attribution capture", () => {
     expect(api).toHaveBeenCalledTimes(1);
     sessionStorage.clear();
     expect(await syncAttributionToUser(vi.fn().mockRejectedValue(new Error("down")))).toBe(false);
+  });
+
+  it("stores nothing when Global Privacy Control is on, and clears anything stored earlier", () => {
+    setUrl("?rdt_cid=111");
+    captureAttribution();
+    expect(getAttribution().redditClickId).toBe("111");
+    Object.defineProperty(navigator, "globalPrivacyControl", { value: true, configurable: true });
+    setUrl("?rdt_cid=222");
+    expect(captureAttribution()).toEqual({});
+    expect(getAttribution()).toEqual({});
+    expect(document.cookie).not.toContain("__528_attr");
+    delete navigator.globalPrivacyControl;
+  });
+
+  it("when consent is required, nothing is stored until it is granted; withdrawing clears it", () => {
+    window.__528_REQUIRE_CONSENT = true;
+    setUrl("?rdt_cid=111");
+    expect(captureAttribution()).toEqual({});
+    localStorage.setItem("__528_consent", "granted");
+    expect(captureAttribution().redditClickId).toBe("111");
+    clearAttribution();
+    localStorage.removeItem("__528_consent");
+    expect(getAttribution()).toEqual({});
+    expect(document.cookie).not.toContain("__528_attr");
+    delete window.__528_REQUIRE_CONSENT;
   });
 
   it("does nothing when there is no attribution", async () => {
