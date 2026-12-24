@@ -7,6 +7,7 @@ import useAuthStore from "@/stores/authStore";
 import useDiagnosticStore from "@/stores/diagnosticStore";
 import useThemeStore from "@/stores/themeStore";
 import { track } from "@/lib/analytics";
+import { getAttribution } from "@/lib/attribution";
 
 // ============================================================
 // Subscription helpers (module-level — pure functions)
@@ -220,7 +221,7 @@ export default function SettingsPage() {
     try {
       const result = await apiFetch("/stripe/create-checkout-session", {
         method: "POST",
-        body: JSON.stringify({ priceId }),
+        body: JSON.stringify({ priceId, attribution: getAttribution() }),
       });
       if (!result?.url) throw new Error("No checkout URL returned");
       const selectedPrice = prices?.find((price) => price.id === priceId);

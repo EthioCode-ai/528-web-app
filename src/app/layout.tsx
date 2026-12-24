@@ -8,6 +8,7 @@ import "./globals.css";
 import "katex/dist/katex.min.css";
 import PostHogProvider from "@/components/PostHogProvider";
 import GA4PageViewTracker from "@/components/GA4PageViewTracker";
+import AttributionCapture from "@/components/AttributionCapture";
 
 // Google Ads conversion tag (AW-18172788332). Loaded in the root layout
 // so every page on 528web.neuromart.ai sends pageview + attribution data
@@ -61,6 +62,7 @@ export default function RootLayout({
           `}
         </Script>
         <GA4PageViewTracker />
+        <AttributionCapture />
         <PostHogProvider>{children}</PostHogProvider>
       </body>
     </html>

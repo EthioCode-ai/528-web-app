@@ -7,6 +7,8 @@ import useAuthStore from "@/stores/authStore";
 import useThemeStore from "@/stores/themeStore";
 import PeriodicTableModal from "@/components/PeriodicTableModal";
 import TopBar from "@/components/TopBar";
+import { apiFetch } from "@/lib/api";
+import { syncAttributionToUser } from "@/lib/attribution";
 
 // Admissions Copilot — inserted after Study Plan in the visible list
 // only when the caller is tier ∈ {elite, vip}. Non-Elite users don't
@@ -62,6 +64,12 @@ export default function DashboardLayout({ children }) {
       initTheme();
     }
   }, []);
+
+  // Save any ad click IDs against the signed-in user (covers registration and login) so a
+  // later purchase, possibly from another browser, is still attributed to its ad.
+  useEffect(() => {
+    if (initialized && user?.id) syncAttributionToUser(apiFetch);
+  }, [initialized, user?.id]);
 
   if (!isAuthenticated()) return null;
 
