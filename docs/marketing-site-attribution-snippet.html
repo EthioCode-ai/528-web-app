@@ -38,14 +38,18 @@
     document.cookie = COOKIE + "=" + encodeURIComponent(JSON.stringify(merged)) + "; Path=/; Max-Age=" + MAX_AGE +
       "; SameSite=Lax; Secure; Domain=.neuromart.ai";
   }
-  // Fallback: carry the IDs on links into the web app.
+  // Fallback: carry the IDs on links into the web app. Done at click time (capture phase) so it also works
+  // for single-page-app sites whose links are rendered after this script runs, plus once now for static pages.
   var rev = {}; Object.keys(MAP).forEach(function (p) { rev[MAP[p]] = p; });
-  document.querySelectorAll('a[href*="528web.neuromart.ai"]').forEach(function (a) {
+  function decorate(a) {
     try {
-      var u = new URL(a.href);
-      Object.keys(merged).forEach(function (field) { if (rev[field] && OK.test(merged[field])) u.searchParams.set(rev[field], merged[field]); });
+      if (!a || !a.href || a.href.indexOf("528web.neuromart.ai") === -1) return;
+      var u = new URL(a.href), now = Object.assign({}, read(), merged);
+      Object.keys(now).forEach(function (field) { if (rev[field] && OK.test(now[field])) u.searchParams.set(rev[field], now[field]); });
       a.href = u.toString();
     } catch (e) {}
-  });
+  }
+  document.addEventListener("click", function (ev) { var a = ev.target && ev.target.closest ? ev.target.closest("a") : null; decorate(a); }, true);
+  document.querySelectorAll('a[href*="528web.neuromart.ai"]').forEach(decorate);
 })();
 </script>
